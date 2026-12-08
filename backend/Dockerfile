@@ -1,0 +1,6 @@
+FROM registry.access.redhat.com/ubi9/nodejs-20
+COPY package.json ./
+RUN npm install --omit=dev
+COPY server.js ./
+EXPOSE 8080
+CMD ["node", "server.js"]

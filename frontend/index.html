@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Demo Bank</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f4f6f9; color: #1f2937; }
+  header { background: #1e3a8a; color: #fff; padding: 16px 24px; font-size: 20px; }
+  main { max-width: 900px; margin: 24px auto; padding: 0 16px; display: grid; gap: 20px; }
+  .card { background: #fff; border-radius: 8px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 8px; border-bottom: 1px solid #e5e7eb; }
+  td.num { text-align: right; }
+  form { display: flex; flex-wrap: wrap; gap: 10px; }
+  input, select, button { padding: 8px; font-size: 14px; }
+  button { background: #1e3a8a; color: #fff; border: 0; border-radius: 4px; cursor: pointer; }
+  #msg { margin-top: 10px; font-weight: 600; }
+</style>
+</head>
+<body>
+<header>Demo Bank</header>
+<main>
+  <section class="card">
+    <h2>Accounts</h2>
+    <table><thead><tr><th>Account</th><th>Holder</th><th>Balance</th></tr></thead>
+    <tbody id="accounts"></tbody></table>
+  </section>
+  <section class="card">
+    <h2>Transfer money</h2>
+    <form id="transfer">
+      <select id="from" required></select>
+      <select id="to" required></select>
+      <input id="amount" type="number" min="0.01" step="0.01" placeholder="Amount" required>
+      <button type="submit">Transfer</button>
+    </form>
+    <div id="msg"></div>
+  </section>
+  <section class="card">
+    <h2>Recent transactions for <span id="txAcc"></span></h2>
+    <table><thead><tr><th>Time</th><th>From</th><th>To</th><th>Amount</th></tr></thead>
+    <tbody id="tx"></tbody></table>
+  </section>
+</main>
+<script>
+const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+const $ = id => document.getElementById(id);
+
+function row(cells, numIdx) {
+  const tr = document.createElement('tr');
+  cells.forEach((c, i) => {
+    const td = document.createElement('td');
+    td.textContent = c;
+    if (i === numIdx) td.className = 'num';
+    tr.appendChild(td);
+  });
+  return tr;
+}
+
+async function loadAccounts() {
+  const accounts = await (await fetch('/api/accounts')).json();
+  $('accounts').replaceChildren(...accounts.map(a =>
+    row([a.account_number, a.holder_name, inr.format(a.balance)], 2)));
+  for (const sel of [$('from'), $('to')]) {
+    const keep = sel.value;
+    sel.replaceChildren(...accounts.map(a =>
+      new Option(a.account_number + ' - ' + a.holder_name, a.account_number)));
+    if (keep) sel.value = keep;
+    else if (sel.id === 'to' && accounts[1]) sel.value = accounts[1].account_number;
+  }
+}
+
+async function loadTransactions() {
+  const acc = $('from').value;
+  if (!acc) return;
+  $('txAcc').textContent = acc;
+  const txs = await (await fetch('/api/accounts/' + encodeURIComponent(acc) + '/transactions')).json();
+  $('tx').replaceChildren(...txs.map(t => row([
+    new Date(t.created_at).toLocaleString('en-IN'), t.from_account, t.to_account, inr.format(t.amount)], 3)));
+}
+
+$('transfer').addEventListener('submit', async e => {
+  e.preventDefault();
+  const res = await fetch('/api/transfer', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ from: $('from').value, to: $('to').value, amount: $('amount').value })
+  });
+  const data = await res.json();
+  $('msg').textContent = data.message || data.error;
+  $('msg').style.color = res.ok ? '#15803d' : '#b91c1c';
+  if (res.ok) $('amount').value = '';
+  refresh();
+});
+$('from').addEventListener('change', loadTransactions);
+
+async function refresh() {
+  try { await loadAccounts(); await loadTransactions(); }
+  catch (e) { $('msg').textContent = 'Cannot reach backend'; }
+}
+refresh();
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>
